@@ -5,7 +5,8 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
+from urllib.parse import parse_qsl, urlparse
 
 import cloak_extract
 
@@ -144,6 +145,85 @@ class ConfigTests(unittest.TestCase):
     def test_utf8_bom_is_supported(self):
         (self.cwd / "cloak-extract.json").write_text('{"site": true}', encoding="utf-8-sig")
         self.assertTrue(self.parse().site)
+
+
+class SiteQueryTests(unittest.TestCase):
+    def test_supplied_parameters_reach_every_page_request(self):
+        pages = [
+            "http://example.com/first-post/?cs=old&keep=yes",
+            "https://example.com/second-post/",
+        ]
+        cases = [
+            ("https://example.com/article/?cs=vg09&fbclid=custom#google_vignette",
+             [], [("cs", "vg09"), ("fbclid", "custom")]),
+            ("https://example.com/article/?cs=vg09",
+             [], [("cs", "vg09"), ("fbclid", "IwY2xjaw")]),
+            ("https://example.com/?cs=vg09&tag=a&tag=b&empty=",
+             ["--no-auto-params"],
+             [("cs", "vg09"), ("tag", "a"), ("tag", "b"), ("empty", "")]),
+            ("example.com/article/", [], [("cs", "vg04"), ("fbclid", "IwY2xjaw")]),
+        ]
+        for supplied, flags, expected in cases:
+            with self.subTest(supplied=supplied), tempfile.TemporaryDirectory() as dest:
+                response = Mock(status_code=200, text=(
+                    '<img src="https://blogger.googleusercontent.com/test.jpg">'
+                ), headers={})
+                with patch.object(cloak_extract, "discover_sitemap_urls",
+                                  return_value=pages) as discover, \
+                        patch.object(cloak_extract, "fetch", return_value=response) as fetch, \
+                        contextlib.redirect_stdout(io.StringIO()), \
+                        contextlib.redirect_stderr(io.StringIO()):
+                    result = cloak_extract.main([
+                        supplied, "--no-config", "--site", "--all-pages",
+                        "--skip-download", "--out-dir", dest, *flags,
+                    ])
+                self.assertEqual(result, 0)
+                self.assertEqual(discover.call_args.args[0], "https://example.com/")
+                self.assertEqual(fetch.call_count, 2)
+                for index, call in enumerate(fetch.call_args_list):
+                    parsed = urlparse(call.args[0])
+                    self.assertEqual(parsed.path, urlparse(pages[index]).path)
+                    self.assertEqual(parsed.fragment, "")
+                    params = parse_qsl(parsed.query, keep_blank_values=True)
+                    for pair in expected:
+                        if pair[0] == "cs" and index == 0 and "?" not in supplied:
+                            self.assertIn(("cs", "old"), params)
+                        else:
+                            self.assertIn(pair, params)
+                    if index == 0:
+                        self.assertIn(("keep", "yes"), params)
+                    if "cs=vg09" in supplied:
+                        self.assertNotIn(("cs", "old"), params)
+                summary = (Path(dest) / "_site_summary.csv").read_text()
+                self.assertIn(",True,1,", summary)
+
+    def test_list_urls_includes_supplied_parameters(self):
+        stdout = io.StringIO()
+        with patch.object(cloak_extract, "discover_sitemap_urls", return_value=[
+            "https://example.com/first-post/?cs=old&keep=yes",
+        ]), patch.object(cloak_extract, "fetch") as fetch, \
+                contextlib.redirect_stdout(stdout), \
+                contextlib.redirect_stderr(io.StringIO()):
+            result = cloak_extract.main([
+                "https://example.com/article/?cs=vg09#ignored",
+                "--no-config", "--site", "--all-pages", "--list-urls",
+            ])
+        self.assertEqual(result, 0)
+        self.assertEqual(stdout.getvalue().strip(),
+                         "https://example.com/first-post/?keep=yes&cs=vg09")
+        fetch.assert_not_called()
+
+    def test_single_page_retains_article_and_supplied_parameters(self):
+        response = Mock(status_code=200, text="", headers={})
+        with patch.object(cloak_extract, "fetch", return_value=response) as fetch, \
+                contextlib.redirect_stderr(io.StringIO()):
+            result = cloak_extract.main([
+                "https://example.com/article/?cs=vg09&fbclid=custom",
+                "--no-config", "--skip-download",
+            ])
+        self.assertEqual(result, 0)
+        fetch.assert_called_once_with(
+            "https://example.com/article/?cs=vg09&fbclid=custom")
 
 
 if __name__ == "__main__":
