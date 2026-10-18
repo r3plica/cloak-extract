@@ -442,7 +442,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         defaults[action.dest] = default
         options[flags[0][2:]] = (action.dest, expected)
 
-    ap.add_argument("url", help="Page URL, or site root if --site is used")
+    ap.add_argument("url", help="Page URL or site root; --site reuses supplied query parameters on every page")
     config_group = ap.add_mutually_exclusive_group()
     config_group.add_argument("--config", metavar="FILE",
                               help="Read defaults from this JSON file instead of automatic discovery.")
@@ -451,7 +451,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap.epilog = ("Defaults are read from cloak-extract.json in the current folder, "
                  "then beside the script (first file wins). CLI options override config.")
     add_option("--site", action=argparse.BooleanOptionalAction,
-                    help="Treat URL as a site root: discover sitemap, process every page.")
+                    help="Discover the site's sitemap and process every page using supplied query parameters.")
     add_option("--limit", type=int, default=0,
                     help="With --site: only process the first N pages (0 = all).")
     add_option("--filter", dest="url_filter",
@@ -600,8 +600,11 @@ def run_single(args, info) -> int:
 
 
 def run_site(args, info) -> int:
-    info(f"[*] Discovering sitemap for {args.url}")
-    pages = discover_sitemap_urls(args.url, info=info)
+    supplied = urlparse(args.url if "://" in args.url else "https://" + args.url)
+    site_root = urlunparse((supplied.scheme, supplied.netloc, "/", "", "", ""))
+    query_params = parse_qsl(supplied.query, keep_blank_values=True)
+    info(f"[*] Discovering sitemap for {site_root}")
+    pages = discover_sitemap_urls(site_root, info=info)
     info(f"[*] Discovered {len(pages)} page URL(s)")
     if not args.all_pages:
         before = len(pages)
@@ -617,6 +620,17 @@ def run_site(args, info) -> int:
     if not pages:
         info("[!] No pages found. Try --no-auto-params or check the site root.")
         return 1
+    if query_params:
+        supplied_keys = {key for key, _ in query_params}
+        targets = []
+        for page in pages:
+            parsed = urlparse(page)
+            existing = [(key, value) for key, value in
+                        parse_qsl(parsed.query, keep_blank_values=True)
+                        if key not in supplied_keys]
+            targets.append(urlunparse(parsed._replace(
+                query=urlencode(existing + query_params), fragment="")))
+        pages = targets
     if args.list_urls:
         for u in pages:
             print(u)

@@ -64,6 +64,9 @@ cloak-extract https://example.com/some-post/ --downloads-dir D:\archive
 cloak-extract https://example.com --site
 # -> creates ./downloads/example.com/<slug-1>/, ./downloads/example.com/<slug-2>/, ... + _site_summary.csv
 
+# Reuse a working article's query parameters for every sitemap page
+cloak-extract "https://example.com/some-post/?cs=vg09&fbclid=example#google_vignette" --site
+
 # Just list the discovered URLs (no fetch / download)
 cloak-extract https://example.com --site --list-urls
 
@@ -85,6 +88,15 @@ By default `--site` only processes pages whose slug starts with what looks
 like a person's name (e.g. `clara-whitman-...`, `coralie-finns-...`),
 because cloaked posts on these sites always follow that pattern. Pass
 `--all-pages` to process every URL in the sitemap.
+
+In site mode, you can supply a full article URL or a site root with query
+parameters. Sitemap discovery uses only the site's root; the article path
+and fragment are ignored. Supplied query parameters are applied to every
+discovered page, overriding matching sitemap parameters while retaining
+other parameters. Missing `cs` and `fbclid` values still get the normal
+defaults unless `--no-auto-params` is set; that flag does not remove
+parameters you supplied. `--list-urls` includes the supplied parameters.
+Single-page mode still fetches the supplied article only.
 
 Pages whose output folder already exists (and contains files) are
 **skipped automatically**, so re-running on a site is cheap — only new
