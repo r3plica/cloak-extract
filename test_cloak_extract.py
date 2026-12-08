@@ -66,9 +66,17 @@ class ConfigTests(unittest.TestCase):
         self.write_config(self.cwd, {"site": True, "all-pages": True, "out-dir": "images"})
         with patch("gallery_extract.run_gallery", return_value=0) as run:
             self.assertEqual(cloak_extract.main([
-                "https://example.com/gallery", "--gallery", "--no-site",
+                "https://example.com/gallery", "--authenticate", "--no-site",
             ]), 0)
         self.assertEqual(run.call_args.args[:3], ("https://example.com/gallery", "images", False))
+
+    def test_authentication_config_and_gallery_alias(self):
+        for key in ("authenticate", "gallery"):
+            with self.subTest(key=key):
+                self.write_config(self.cwd, {key: True})
+                self.assertTrue(self.parse().gallery)
+                self.assertFalse(self.parse("--no-authenticate").gallery)
+                self.assertFalse(self.parse("--no-gallery").gallery)
 
     def test_script_fallback_and_current_folder_precedence(self):
         self.write_config(self.script, {"site": True, "workers": 3})

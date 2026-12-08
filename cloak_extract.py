@@ -440,7 +440,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default = kwargs.pop("default", False if expected is bool else None)
         action = ap.add_argument(*flags, default=argparse.SUPPRESS, **kwargs)
         defaults[action.dest] = default
-        options[flags[0][2:]] = (action.dest, expected)
+        for flag in flags:
+            if flag.startswith("--"):
+                options[flag[2:]] = (action.dest, expected)
 
     ap.add_argument("url", help="Page URL or site root; --site reuses supplied query parameters on every page")
     config_group = ap.add_mutually_exclusive_group()
@@ -452,7 +454,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                  "then beside the script (first file wins). CLI options override config.")
     add_option("--site", action=argparse.BooleanOptionalAction,
                     help="Discover the site's sitemap and process every page using supplied query parameters.")
-    add_option("--gallery", action=argparse.BooleanOptionalAction,
+    add_option("--authenticate", "--gallery", dest="gallery", action=argparse.BooleanOptionalAction,
                     help="Download one authenticated The Life Erotic gallery as a high-resolution ZIP.")
     add_option("--limit", type=int, default=0,
                     help="With --site: only process the first N pages (0 = all).")
@@ -519,11 +521,11 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.gallery:
         if args.site:
-            sys.stderr.write("[!] --gallery requires --no-site when site mode is configured.\n")
+            sys.stderr.write("[!] --authenticate requires --no-site when site mode is configured.\n")
             return 2
         if (args.skip_download or args.list_urls or args.json or args.summary
                 or args.print_urls or args.out or args.csv or args.host or args.exclude_host):
-            sys.stderr.write("[!] Listing, output-format and host-filter options are not supported with --gallery.\n")
+            sys.stderr.write("[!] Listing, output-format and host-filter options are not supported with --authenticate.\n")
             return 2
         from gallery_extract import run_gallery
         return run_gallery(args.url, args.out_dir, args.overwrite, info)

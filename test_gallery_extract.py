@@ -125,12 +125,14 @@ class GalleryTests(unittest.TestCase):
         self.assertEqual(api.get.call_count, 1)
 
     def test_cli_uses_gallery_mode_and_rejects_configured_site_mode(self):
-        with patch.object(gallery_extract, "run_gallery", return_value=0) as run:
-            self.assertEqual(cloak_extract.main([URL, "--no-config", "--gallery"]), 0)
-            run.assert_called_once()
+        for flag in ("--authenticate", "--gallery"):
+            with self.subTest(flag=flag), patch.object(gallery_extract, "run_gallery",
+                                                       return_value=0) as run:
+                self.assertEqual(cloak_extract.main([URL, "--no-config", flag]), 0)
+                run.assert_called_once()
         with contextlib.redirect_stderr(io.StringIO()):
-            self.assertEqual(cloak_extract.main([URL, "--no-config", "--gallery", "--site"]), 2)
-            self.assertEqual(cloak_extract.main([URL, "--no-config", "--gallery",
+            self.assertEqual(cloak_extract.main([URL, "--no-config", "--authenticate", "--site"]), 2)
+            self.assertEqual(cloak_extract.main([URL, "--no-config", "--authenticate",
                                                  "--skip-download"]), 2)
 
     def test_expired_session_is_an_error_without_leaking_cookie(self):

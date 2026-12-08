@@ -185,8 +185,10 @@ Then download one gallery's high-resolution ZIP. If your config enables site
 mode, `--no-site` overrides it:
 
 ```sh
-cloak-extract "https://www.thelifeerotic.com/model/example/gallery/20260101/EXAMPLE" --gallery --no-site
+cloak-extract "https://www.thelifeerotic.com/model/example/gallery/20260101/EXAMPLE" --authenticate --no-site
 ```
+
+`--gallery` remains available as an alias for `--authenticate`.
 
 The gallery must appear in the site's sitemap and your session must be
 authorized to download it. Images are extracted to
