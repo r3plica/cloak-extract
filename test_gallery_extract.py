@@ -124,12 +124,17 @@ class GalleryTests(unittest.TestCase):
                 gallery_extract.download_gallery(URL, str(self.root), False, lambda _: None)
         self.assertEqual(api.get.call_count, 1)
 
-    def test_cli_uses_gallery_mode_and_rejects_configured_site_mode(self):
+    def test_cli_uses_gallery_mode_and_dispatches_site_mode(self):
         with patch.object(gallery_extract, "run_gallery", return_value=0) as run:
             self.assertEqual(cloak_extract.main([URL, "--no-config", "--authenticate"]), 0)
             run.assert_called_once()
+        with patch.object(gallery_extract, "run_gallery_site", return_value=0) as run:
+            self.assertEqual(cloak_extract.main([
+                URL, "--no-config", "--authenticate", "--site", "--limit", "5",
+                "--no-skip-existing",
+            ]), 0)
+            self.assertEqual(run.call_args.args[:6], (URL, None, False, False, 5, None))
         with contextlib.redirect_stderr(io.StringIO()):
-            self.assertEqual(cloak_extract.main([URL, "--no-config", "--authenticate", "--site"]), 2)
             self.assertEqual(cloak_extract.main([URL, "--no-config", "--authenticate",
                                                  "--skip-download"]), 2)
             with self.assertRaises(SystemExit) as error:
@@ -201,6 +206,85 @@ class GalleryTests(unittest.TestCase):
         with self.assertRaisesRegex(gallery_extract.GalleryError, "already exists"):
             gallery_extract.extract_images(archive, False)
         self.assertEqual((self.root / "photo.jpg").read_bytes(), b"existing")
+
+    def test_site_skips_existing_and_limit_counts_new_downloads(self):
+        urls = [
+            "https://www.thelifeerotic.com/model/amy/gallery/20260101/ONE",
+            "https://www.thelifeerotic.com/model/beth/gallery/20260101/TWO",
+            "https://www.thelifeerotic.com/model/cara/gallery/20260101/THREE",
+        ]
+        existing = self.root / "amy_ONE"
+        existing.mkdir()
+        (existing / "photo.jpg").write_bytes(b"existing")
+        api = session(response(content=b'<urlset>' + b''.join(
+            b"<url><loc>" + url.encode() + b"</loc></url>" for url in urls
+        ) + b'</urlset>'))
+        with patch.object(gallery_extract.requests, "Session", return_value=api), \
+                patch.object(gallery_extract, "download_gallery", return_value=self.root / "beth_TWO") as download:
+            result = gallery_extract.run_gallery_site(URL, str(self.root), False, True, 1, None, lambda _: None)
+        self.assertEqual(result, 0)
+        self.assertEqual(api.get.call_count, 1)
+        self.assertEqual(download.call_count, 1)
+        self.assertEqual(download.call_args.args[0], urls[1])
+        self.assertEqual(download.call_args.kwargs["folder_name"], "beth_TWO")
+        self.assertEqual(download.call_args.kwargs["sitemap_urls"], set(urls))
+        self.assertEqual((existing / "photo.jpg").read_bytes(), b"existing")
+
+    def test_site_fetches_sitemap_once_and_downloads_gallery(self):
+        sitemap = session(response(content=SITEMAP))
+        api = session(
+            response(payload=self.gallery),
+            response(payload=self.permissions),
+            response(payload={"url": "https://cdn.example.test/gallery.zip"}),
+        )
+        archive = response()
+        archive.iter_content.return_value = [self.make_archive()]
+        download = session(archive)
+        with patch.object(gallery_extract.requests, "Session",
+                          side_effect=[sitemap, api, download]):
+            self.assertEqual(gallery_extract.run_gallery_site(
+                URL, str(self.root), False, True, 1, None, lambda _: None), 0)
+        self.assertEqual(sitemap.get.call_count, 1)
+        self.assertEqual(api.get.call_count, 3)
+        self.assertNotIn("Cookie", sitemap.get.call_args.kwargs["headers"])
+        self.assertNotIn("Cookie", download.get.call_args.kwargs["headers"])
+        self.assertEqual((self.root / "example_EXAMPLE_1" / "photo.jpg").read_bytes(),
+                         b"fixture image")
+
+    def test_site_does_not_skip_incomplete_or_colliding_galleries(self):
+        incomplete = self.root / "example_EXAMPLE_1"
+        incomplete.mkdir()
+        (incomplete / "photo.jpg").write_bytes(b"partial")
+        (incomplete / "EXAMPLE_1.zip").write_bytes(b"archive")
+        with patch.object(gallery_extract, "sitemap_gallery_urls", return_value=[URL]), \
+                patch.object(gallery_extract, "download_gallery",
+                             side_effect=gallery_extract.GalleryError("already contains")) as download, \
+                contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(gallery_extract.run_gallery_site(
+                URL, str(self.root), False, True, 1, None, lambda _: None), 1)
+        download.assert_called_once()
+
+        duplicate = URL.replace("20261104", "20251104")
+        stderr = io.StringIO()
+        with patch.object(gallery_extract, "sitemap_gallery_urls", return_value=[URL, duplicate]), \
+                patch.object(gallery_extract, "download_gallery") as download, \
+                contextlib.redirect_stderr(stderr):
+            self.assertEqual(gallery_extract.run_gallery_site(
+                URL, str(self.root), False, True, 1, None, lambda _: None), 1)
+        self.assertIn("Multiple galleries map to", stderr.getvalue())
+        download.assert_not_called()
+
+    def test_site_no_skip_and_overwrite_overrides_skip(self):
+        existing = self.root / "example_EXAMPLE_1"
+        existing.mkdir()
+        (existing / "photo.jpg").write_bytes(b"existing")
+        for overwrite, skip in [(False, False), (True, True)]:
+            with self.subTest(overwrite=overwrite, skip=skip), \
+                    patch.object(gallery_extract, "sitemap_gallery_urls", return_value=[URL]), \
+                    patch.object(gallery_extract, "download_gallery", return_value=existing) as download:
+                self.assertEqual(gallery_extract.run_gallery_site(
+                    URL, str(self.root), overwrite, skip, 1, None, lambda _: None), 0)
+                download.assert_called_once()
 
 
 if __name__ == "__main__":

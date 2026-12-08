@@ -77,6 +77,17 @@ class ConfigTests(unittest.TestCase):
         self.write_config(self.cwd, {"gallery": True})
         self.assert_config_error("Unknown config option")
 
+    def test_limit_and_skip_existing_config_can_be_overridden(self):
+        self.write_config(self.cwd, {"limit": 5, "skip-existing": True})
+        args = self.parse()
+        self.assertEqual(args.limit, 5)
+        self.assertTrue(args.skip_existing)
+        args = self.parse("--limit", "2", "--no-skip-existing")
+        self.assertEqual(args.limit, 2)
+        self.assertFalse(args.skip_existing)
+        self.write_config(self.cwd, {"skip-existing": False})
+        self.assertTrue(self.parse("--skip-existing").skip_existing)
+
     def test_script_fallback_and_current_folder_precedence(self):
         self.write_config(self.script, {"site": True, "workers": 3})
         self.assertTrue(self.parse().site)

@@ -130,6 +130,8 @@ Save a `cloak-extract.json` file in your current working folder, or beside
 {
   "site": true,
   "all-pages": true,
+  "limit": 5,
+  "skip-existing": true,
   "out-dir": "E:\\images",
   "workers": 12
 }
@@ -188,13 +190,29 @@ mode, `--no-site` overrides it:
 cloak-extract "https://www.thelifeerotic.com/model/example/gallery/20260101/EXAMPLE" --authenticate --no-site
 ```
 
+For authenticated site mode, omit `--no-site` when site mode is configured,
+or pass `--site`. Only gallery URLs from the sitemap are processed:
+
+```sh
+cloak-extract https://www.thelifeerotic.com --authenticate --site --limit 5
+```
+
+In this mode, `limit` counts newly downloaded galleries, not skipped ones;
+`0` means unlimited. Configure `"limit": 5` and `"skip-existing": true`
+in `cloak-extract.json`, or override them with `--limit`, `--skip-existing`
+or `--no-skip-existing`. The limit also applies to ordinary site runs.
+`--overwrite` re-downloads existing galleries. Site-mode folders use
+`<model>_<gallery>` to distinguish galleries with the same name. If two
+different galleries still map to the same folder, processing stops with an
+error instead of overwriting or incorrectly skipping either gallery.
+
 The gallery must appear in the site's sitemap and your session must be
 authorized to download it. Images are extracted to
 `downloads/www.thelifeerotic.com/<gallery>/`, or to `<out-dir>/<gallery>/`
-when `--out-dir` is set. The ZIP is removed after successful extraction and
-retained if extraction fails. If the site is still preparing the ZIP, retry
-later. Expired sessions must be refreshed in the browser. The cookie is sent
-only to the site, not to the ZIP download host.
+when `--out-dir` is set, in single-gallery mode. The ZIP is removed after
+successful extraction and retained if extraction fails. If the site is still
+preparing the ZIP, retry later. Expired sessions must be refreshed in the
+browser. The cookie is sent only to the site, not to the ZIP download host.
 
 > **Windows tip:** always wrap URLs in double quotes — `&` in cmd.exe is a
 > command separator and will break unquoted URLs.

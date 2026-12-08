@@ -169,33 +169,44 @@ def extract_images(archive_path: Path, overwrite: bool) -> int:
         return len(images)
 
 
-def download_gallery(url: str, out_dir: str | None, overwrite: bool, info) -> Path:
+def sitemap_gallery_urls(session) -> list[str]:
+    sitemap = _request(session, SITE + "/sitemap.xml")
+    if sitemap.status_code != 200:
+        raise GalleryError(f"Sitemap failed (HTTP {sitemap.status_code}).")
+    try:
+        root = ET.fromstring(sitemap.content)
+    except ET.ParseError as error:
+        raise GalleryError("Sitemap is not valid XML.") from error
+    urls = set()
+    for element in root.iter():
+        if element.tag.rsplit("}", 1)[-1] != "loc" or not element.text:
+            continue
+        url = element.text.strip()
+        try:
+            path, _, _ = parse_gallery_url(url)
+        except GalleryError:
+            continue
+        urls.add(SITE + path)
+    return sorted(urls)
+
+
+def download_gallery(url: str, out_dir: str | None, overwrite: bool, info, *,
+                     sitemap_urls: set[str] | None = None,
+                     folder_name: str | None = None) -> Path:
     path, date, name = parse_gallery_url(url)
     values = dotenv_values(".env")
     cookie = values.get("COOKIE") or os.environ.get("COOKIE")
     if not cookie or "\r" in cookie or "\n" in cookie:
         raise GalleryError("Set COOKIE in .env to the site's browser Cookie header.")
     parent = Path(out_dir) if out_dir else Path("downloads") / HOST
-    destination = parent / name / f"{name}.zip"
+    destination = parent / (folder_name or name) / f"{name}.zip"
     if destination.parent.is_dir() and any(destination.parent.iterdir()) and not overwrite:
         raise GalleryError(f"Gallery directory already contains files: {destination.parent}. Use --overwrite to replace them.")
 
     with requests.Session() as session:
-        sitemap = _request(session, SITE + "/sitemap.xml")
-        if sitemap.status_code != 200:
-            raise GalleryError(f"Sitemap failed (HTTP {sitemap.status_code}).")
-        try:
-            root = ET.fromstring(sitemap.content)
-        except ET.ParseError as error:
-            raise GalleryError("Sitemap is not valid XML.") from error
-        paths = set()
-        for element in root.iter():
-            if element.tag.rsplit("}", 1)[-1] != "loc":
-                continue
-            entry = urlsplit(element.text or "")
-            if entry.scheme == "https" and entry.netloc.lower() == HOST:
-                paths.add(entry.path.rstrip("/"))
-        if path not in paths:
+        if sitemap_urls is None:
+            sitemap_urls = set(sitemap_gallery_urls(session))
+        if SITE + path not in sitemap_urls:
             raise GalleryError("The requested gallery was not found in the sitemap.")
 
         gallery = _json(_request(session, SITE + "/api/gallery", cookie=cookie,
@@ -249,3 +260,58 @@ def run_gallery(url: str, out_dir: str | None, overwrite: bool, info) -> int:
         return 1
     info(f"[+] Saved gallery images: {destination}")
     return 0
+
+
+def run_gallery_site(url: str, out_dir: str | None, overwrite: bool,
+                     skip_existing: bool, limit: int, url_filter: str | None, info) -> int:
+    try:
+        parsed = urlsplit(url)
+        if parsed.scheme != "https" or parsed.netloc.lower() != HOST or parsed.query or parsed.fragment:
+            raise GalleryError("Use an HTTPS The Life Erotic URL without query parameters.")
+        try:
+            pattern = re.compile(url_filter) if url_filter else None
+        except re.error as error:
+            raise GalleryError(f"Invalid gallery filter: {error}") from error
+        with requests.Session() as session:
+            urls = sitemap_gallery_urls(session)
+        sitemap_urls = set(urls)
+        folders = {}
+        for gallery_url in urls:
+            path, _, name = parse_gallery_url(gallery_url)
+            model = path.split("/")[2]
+            folder = f"{model}_{name}"
+            folders.setdefault(folder.casefold(), []).append(gallery_url)
+        parent = Path(out_dir) if out_dir else Path("downloads") / HOST
+        downloaded = 0
+        skipped = 0
+        for gallery_url in urls:
+            if pattern and not pattern.search(gallery_url):
+                continue
+            if limit > 0 and downloaded >= limit:
+                break
+            path, _, name = parse_gallery_url(gallery_url)
+            folder = f"{path.split('/')[2]}_{name}"
+            if len(folders[folder.casefold()]) > 1:
+                raise GalleryError(f"Multiple galleries map to {folder}; cannot safely process them.")
+            destination = parent / folder
+            if skip_existing and not overwrite and destination.is_dir():
+                entries = list(destination.iterdir())
+                images = [entry for entry in entries
+                          if entry.is_file() and entry.suffix.lower() in IMAGE_EXTENSIONS]
+                incomplete = any(entry.suffix.lower() in {".zip", ".part"} for entry in entries)
+                if images and not incomplete:
+                    info(f"[*] Skipping already extracted gallery: {gallery_url}")
+                    skipped += 1
+                    continue
+            info(f"[*] Processing gallery: {gallery_url}")
+            result = download_gallery(gallery_url, out_dir, overwrite, info,
+                                      sitemap_urls=sitemap_urls, folder_name=folder)
+            info(f"[+] Saved gallery images: {result}")
+            downloaded += 1
+        if not downloaded and not skipped:
+            raise GalleryError("No matching galleries were found in the sitemap.")
+        info(f"[+] Galleries downloaded: {downloaded}; skipped: {skipped}.")
+        return 0
+    except (GalleryError, OSError, zipfile.BadZipFile) as error:
+        sys.stderr.write(f"[!] {error}\n")
+        return 1
