@@ -440,9 +440,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default = kwargs.pop("default", False if expected is bool else None)
         action = ap.add_argument(*flags, default=argparse.SUPPRESS, **kwargs)
         defaults[action.dest] = default
-        for flag in flags:
-            if flag.startswith("--"):
-                options[flag[2:]] = (action.dest, expected)
+        options[flags[0][2:]] = (action.dest, expected)
 
     ap.add_argument("url", help="Page URL or site root; --site reuses supplied query parameters on every page")
     config_group = ap.add_mutually_exclusive_group()
@@ -454,7 +452,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                  "then beside the script (first file wins). CLI options override config.")
     add_option("--site", action=argparse.BooleanOptionalAction,
                     help="Discover the site's sitemap and process every page using supplied query parameters.")
-    add_option("--authenticate", "--gallery", dest="gallery", action=argparse.BooleanOptionalAction,
+    add_option("--authenticate", dest="gallery", action=argparse.BooleanOptionalAction,
                     help="Download one authenticated The Life Erotic gallery as a high-resolution ZIP.")
     add_option("--limit", type=int, default=0,
                     help="With --site: only process the first N pages (0 = all).")

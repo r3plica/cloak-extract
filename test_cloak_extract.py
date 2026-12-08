@@ -70,13 +70,12 @@ class ConfigTests(unittest.TestCase):
             ]), 0)
         self.assertEqual(run.call_args.args[:3], ("https://example.com/gallery", "images", False))
 
-    def test_authentication_config_and_gallery_alias(self):
-        for key in ("authenticate", "gallery"):
-            with self.subTest(key=key):
-                self.write_config(self.cwd, {key: True})
-                self.assertTrue(self.parse().gallery)
-                self.assertFalse(self.parse("--no-authenticate").gallery)
-                self.assertFalse(self.parse("--no-gallery").gallery)
+    def test_authentication_config(self):
+        self.write_config(self.cwd, {"authenticate": True})
+        self.assertTrue(self.parse().gallery)
+        self.assertFalse(self.parse("--no-authenticate").gallery)
+        self.write_config(self.cwd, {"gallery": True})
+        self.assert_config_error("Unknown config option")
 
     def test_script_fallback_and_current_folder_precedence(self):
         self.write_config(self.script, {"site": True, "workers": 3})
