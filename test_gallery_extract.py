@@ -72,10 +72,9 @@ class GalleryTests(unittest.TestCase):
         download = session(archive)
         with patch.object(gallery_extract.requests, "Session", side_effect=[api, download]):
             result = gallery_extract.download_gallery(URL, str(self.root), False, lambda _: None)
-        self.assertEqual(result, self.root / "EXAMPLE_1" / "EXAMPLE_1.zip")
-        with zipfile.ZipFile(result) as saved:
-            self.assertEqual(saved.read("photo.jpg"), b"fixture image")
-        self.assertEqual((result.parent / "photo.jpg").read_bytes(), b"fixture image")
+        self.assertEqual(result, self.root / "EXAMPLE_1")
+        self.assertFalse((result / "EXAMPLE_1.zip").exists())
+        self.assertEqual((result / "photo.jpg").read_bytes(), b"fixture image")
         calls = api.get.call_args_list
         self.assertEqual(len(calls), 4)
         self.assertNotIn("Cookie", calls[0].kwargs["headers"])
@@ -153,6 +152,27 @@ class GalleryTests(unittest.TestCase):
                 gallery_extract.download_gallery(URL, str(self.root), False, lambda _: None)
         self.assertFalse((self.root / "EXAMPLE_1" / "EXAMPLE_1.zip").exists())
         self.assertEqual(list((self.root / "EXAMPLE_1").glob("*.part")), [])
+
+    def test_archive_is_retained_when_extraction_fails(self):
+        api = self.api_session()
+        archive = response()
+        archive.iter_content.return_value = [self.make_archive()]
+        download = session(archive)
+        with patch.object(gallery_extract.requests, "Session", side_effect=[api, download]), \
+                patch.object(gallery_extract, "extract_images",
+                             side_effect=gallery_extract.GalleryError("extraction failed")):
+            with self.assertRaisesRegex(gallery_extract.GalleryError, "extraction failed"):
+                gallery_extract.download_gallery(URL, str(self.root), False, lambda _: None)
+        self.assertTrue((self.root / "EXAMPLE_1" / "EXAMPLE_1.zip").exists())
+
+    def test_existing_gallery_is_not_downloaded_again(self):
+        gallery = self.root / "EXAMPLE_1"
+        gallery.mkdir()
+        (gallery / "photo.jpg").write_bytes(b"existing")
+        with patch.object(gallery_extract.requests, "Session") as make_session:
+            with self.assertRaisesRegex(gallery_extract.GalleryError, "already contains"):
+                gallery_extract.download_gallery(URL, str(self.root), False, lambda _: None)
+        make_session.assert_not_called()
 
     def test_private_redirect_is_rejected_without_forwarding_cookie(self):
         api = self.api_session()

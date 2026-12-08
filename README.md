@@ -189,12 +189,12 @@ cloak-extract "https://www.thelifeerotic.com/model/example/gallery/20260101/EXAM
 ```
 
 The gallery must appear in the site's sitemap and your session must be
-authorized to download it. The ZIP is saved under
-`downloads/www.thelifeerotic.com/<gallery>/<gallery>.zip`, or under
-`<out-dir>/<gallery>/<gallery>.zip` when `--out-dir` is set. Images are also
-extracted into that gallery folder. If the site is still preparing the ZIP,
-retry later. Expired sessions must be refreshed in the browser. The cookie is
-sent only to the site, not to the ZIP download host.
+authorized to download it. Images are extracted to
+`downloads/www.thelifeerotic.com/<gallery>/`, or to `<out-dir>/<gallery>/`
+when `--out-dir` is set. The ZIP is removed after successful extraction and
+retained if extraction fails. If the site is still preparing the ZIP, retry
+later. Expired sessions must be refreshed in the browser. The cookie is sent
+only to the site, not to the ZIP download host.
 
 > **Windows tip:** always wrap URLs in double quotes — `&` in cmd.exe is a
 > command separator and will break unquoted URLs.

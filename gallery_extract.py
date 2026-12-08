@@ -177,8 +177,8 @@ def download_gallery(url: str, out_dir: str | None, overwrite: bool, info) -> Pa
         raise GalleryError("Set COOKIE in .env to the site's browser Cookie header.")
     parent = Path(out_dir) if out_dir else Path("downloads") / HOST
     destination = parent / name / f"{name}.zip"
-    if destination.exists() and not overwrite:
-        raise GalleryError(f"Destination already exists: {destination}. Use --overwrite to replace it.")
+    if destination.parent.is_dir() and any(destination.parent.iterdir()) and not overwrite:
+        raise GalleryError(f"Gallery directory already contains files: {destination.parent}. Use --overwrite to replace them.")
 
     with requests.Session() as session:
         sitemap = _request(session, SITE + "/sitemap.xml")
@@ -236,8 +236,9 @@ def download_gallery(url: str, out_dir: str | None, overwrite: bool, info) -> Pa
         with requests.Session() as download_session:
             _save_zip(download_session, zip_url, destination, overwrite)
         count = extract_images(destination, overwrite)
+        destination.unlink()
         info(f"[+] Extracted {count} image(s).")
-        return destination
+        return destination.parent
 
 
 def run_gallery(url: str, out_dir: str | None, overwrite: bool, info) -> int:
@@ -246,5 +247,5 @@ def run_gallery(url: str, out_dir: str | None, overwrite: bool, info) -> int:
     except (GalleryError, OSError, zipfile.BadZipFile) as error:
         sys.stderr.write(f"[!] {error}\n")
         return 1
-    info(f"[+] Saved gallery ZIP: {destination}")
+    info(f"[+] Saved gallery images: {destination}")
     return 0
