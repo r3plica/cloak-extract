@@ -452,8 +452,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                  "then beside the script (first file wins). CLI options override config.")
     add_option("--site", action=argparse.BooleanOptionalAction,
                     help="Discover the site's sitemap and process every page using supplied query parameters.")
+    add_option("--authenticate", dest="gallery", action=argparse.BooleanOptionalAction,
+                    help="Download authenticated The Life Erotic galleries as high-resolution ZIPs.")
     add_option("--limit", type=int, default=0,
-                    help="With --site: only process the first N pages (0 = all).")
+                    help="With --site: limit pages, or new authenticated galleries (0 = all).")
+    add_option("--skip-existing", action=argparse.BooleanOptionalAction, default=True,
+                    help="With --authenticate --site: skip already extracted galleries.")
     add_option("--filter", dest="url_filter",
                     help="With --site: only include URLs matching this regex.")
     add_option("--list-urls", action=argparse.BooleanOptionalAction,
@@ -514,6 +518,17 @@ def main(argv: list[str] | None = None) -> int:
     def info(msg: str) -> None:
         if not args.quiet:
             sys.stderr.write(msg + "\n")
+
+    if args.gallery:
+        if (args.skip_download or args.list_urls or args.json or args.summary
+                or args.print_urls or args.out or args.csv or args.host or args.exclude_host):
+            sys.stderr.write("[!] Listing, output-format and host-filter options are not supported with --authenticate.\n")
+            return 2
+        from gallery_extract import run_gallery, run_gallery_site
+        if args.site:
+            return run_gallery_site(args.url, args.out_dir, args.overwrite,
+                                    args.skip_existing, args.limit, args.url_filter, info)
+        return run_gallery(args.url, args.out_dir, args.overwrite, info)
 
     if args.site:
         return run_site(args, info)
