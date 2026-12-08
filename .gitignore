@@ -8,6 +8,7 @@ venv/
 # Tool state
 .deps_installed
 cloak-extract.json
+.env
 
 # Output / scratch
 *.log

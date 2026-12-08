@@ -452,6 +452,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                  "then beside the script (first file wins). CLI options override config.")
     add_option("--site", action=argparse.BooleanOptionalAction,
                     help="Discover the site's sitemap and process every page using supplied query parameters.")
+    add_option("--gallery", action=argparse.BooleanOptionalAction,
+                    help="Download one authenticated The Life Erotic gallery as a high-resolution ZIP.")
     add_option("--limit", type=int, default=0,
                     help="With --site: only process the first N pages (0 = all).")
     add_option("--filter", dest="url_filter",
@@ -514,6 +516,17 @@ def main(argv: list[str] | None = None) -> int:
     def info(msg: str) -> None:
         if not args.quiet:
             sys.stderr.write(msg + "\n")
+
+    if args.gallery:
+        if args.site:
+            sys.stderr.write("[!] --gallery requires --no-site when site mode is configured.\n")
+            return 2
+        if (args.skip_download or args.list_urls or args.json or args.summary
+                or args.print_urls or args.out or args.csv or args.host or args.exclude_host):
+            sys.stderr.write("[!] Listing, output-format and host-filter options are not supported with --gallery.\n")
+            return 2
+        from gallery_extract import run_gallery
+        return run_gallery(args.url, args.out_dir, args.overwrite, info)
 
     if args.site:
         return run_site(args, info)

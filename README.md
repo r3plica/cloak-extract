@@ -171,6 +171,31 @@ cloak-extract https://example.com --config my-defaults.json
 cloak-extract https://example.com/post/ --no-config
 ```
 
+### One authenticated The Life Erotic gallery
+
+Sign in to the site in your browser and copy the `Cookie` request header from
+an authenticated request to `www.thelifeerotic.com`. Put it in the ignored
+`.env` file in the current folder, without sharing it:
+
+```text
+COOKIE='paste-the-cookie-header-here'
+```
+
+Then download one gallery's high-resolution ZIP. If your config enables site
+mode, `--no-site` overrides it:
+
+```sh
+cloak-extract "https://www.thelifeerotic.com/model/example/gallery/20260101/EXAMPLE" --gallery --no-site
+```
+
+The gallery must appear in the site's sitemap and your session must be
+authorized to download it. The ZIP is saved under
+`downloads/www.thelifeerotic.com/<gallery>/<gallery>.zip`, or under
+`<out-dir>/<gallery>/<gallery>.zip` when `--out-dir` is set. Images are also
+extracted into that gallery folder. If the site is still preparing the ZIP,
+retry later. Expired sessions must be refreshed in the browser. The cookie is
+sent only to the site, not to the ZIP download host.
+
 > **Windows tip:** always wrap URLs in double quotes — `&` in cmd.exe is a
 > command separator and will break unquoted URLs.
 
